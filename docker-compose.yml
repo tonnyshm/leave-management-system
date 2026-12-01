@@ -1,13 +1,11 @@
-version: '3.8'
-
 services:
   auth-mysql:
     image: mysql:8
     container_name: auth-mysql
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: ${AUTH_DB_PASS}
-      MYSQL_DATABASE: ${AUTH_DB_NAME}
+      MYSQL_ROOT_PASSWORD: ${AUTH_DB_PASSWORD}
+      MYSQL_DATABASE: africa_hr_auth
     ports:
       - "3307:3306"
     volumes:
@@ -18,8 +16,8 @@ services:
     container_name: leave-mysql
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: ${LEAVE_DB_PASS}
-      MYSQL_DATABASE: ${LEAVE_DB_NAME}
+      MYSQL_ROOT_PASSWORD: ${LEAVE_DB_PASSWORD}
+      MYSQL_DATABASE: africa_hr_leave
     ports:
       - "3308:3306"
     volumes:
@@ -33,9 +31,13 @@ services:
     depends_on:
       - auth-mysql
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://${AUTH_DB_HOST}:${AUTH_DB_PORT}/${AUTH_DB_NAME}
-      SPRING_DATASOURCE_USERNAME: ${AUTH_DB_USER}
-      SPRING_DATASOURCE_PASSWORD: ${AUTH_DB_PASS}
+      DB_HOST: auth-mysql
+      DB_NAME: africa_hr_auth
+      DB_USER: root
+      DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
     ports:
       - "8081:8081"
 
@@ -46,17 +48,19 @@ services:
     container_name: leave-service
     depends_on:
       - leave-mysql
+      - auth-service
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://${LEAVE_DB_HOST}:${LEAVE_DB_PORT}/${LEAVE_DB_NAME}
-      SPRING_DATASOURCE_USERNAME: ${LEAVE_DB_USER}
-      SPRING_DATASOURCE_PASSWORD: ${LEAVE_DB_PASS}
-      MAIL_HOST: smtp.gmail.com
-      SPRING_MAIL_HOST: smtp.gmail.com
-      SPRING_MAIL_PORT: 587
-      SPRING_MAIL_USERNAME: tonny.shema@gmail.com
-      SPRING_MAIL_PASSWORD: tjyv kjva xktx jujd
-      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: true
-      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: true
+      DB_HOST: leave-mysql
+      DB_NAME: africa_hr_leave
+      DB_USER: root
+      DB_PASSWORD: ${LEAVE_DB_PASSWORD}
+      AUTH_SERVICE_URL: http://auth-service:8081
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_PASSWORD: ${MAIL_PASSWORD}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET}
     ports:
       - "8082:8082"
 

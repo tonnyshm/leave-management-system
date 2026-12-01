@@ -2,7 +2,6 @@ package com.africa.hr.leave.leave_service.services;
 
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
-import org.springframework.context.annotation.Bean;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -13,12 +12,9 @@ import java.util.Map;
 public class CloudinaryService {
 
     private final Cloudinary cloudinary;
-    public CloudinaryService() {
-        cloudinary = new Cloudinary(ObjectUtils.asMap(
-                "cloud_name", "drhjvmsop",
-                "api_key", "865876477547284",
-                "api_secret", "1d9awrTuVdb3OdmYt8zl62GLzds"
-        ));
+    // Credentials come from CloudinaryConfig, which reads them from the environment
+    public CloudinaryService(Cloudinary cloudinary) {
+        this.cloudinary = cloudinary;
     }
 
     //By default, Cloudinary assumes the file is an image, and tries to parse it as one.
