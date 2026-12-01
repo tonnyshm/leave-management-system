@@ -1,0 +1,20 @@
+# Secrets: copy .env.example to .env and fill in your own values
+.env
+!.env.example
+
+# Java / Maven build output
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# Node / Vite
+node_modules/
+dist/
+
+# IDE and OS files
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.iml
+.DS_Store
