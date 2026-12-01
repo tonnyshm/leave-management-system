@@ -1,188 +1,118 @@
 # Leave Management System
 
-A microservices-based web application to streamline leave application and approval processes, built with Spring Boot, Vue.js, and Google OAuth2 for authentication.
+A microservices leave-management platform for HR teams: staff sign in with Google, apply for
+leave with attachments, and managers and admins approve or reject requests, with balances that
+accrue automatically every month.
 
-## Project Overview
-
-The Leave Management System consists of two Spring Boot microservices:
-- `auth-service`: Handles authentication and user management.
-- `leave-service`: Manages leave requests, approvals, and reporting.
-
-A Vue.js frontend provides a user-friendly interface. Google OAuth2 is integrated for authentication, with user Google profiles used as avatars.
-
-⚠️ **The first user to log in is automatically assigned ADMIN rights.**
+Built with **Spring Boot 3 (Java 17)**, **Vue 3 + Tailwind CSS**, **MySQL** and **Docker Compose**.
 
 ## Features
 
-- Google OAuth2 authentication for users and admins/HR.
-- Automatic Admin assignment for the first user.
-- Admin can promote users to Admin or Manager.
-- Leave requests with file uploads (stored on Cloudinary).
-- Admin can approve/reject leaves with comments.
-- Email notifications for users.
-- Monthly leave accrual of 1.66 days.
-- Carryover logic: Max 5 days, expires by Jan 31 (Kigali Time).
-- Supports Rwandan labor leave types (PTO, Sick, Maternity, etc.).
-- Staff dashboard with team leave visibility.
-- Public holiday view via Time and Date API.
-- Admin can manage leave types and balances.
-- Export leave reports to CSV.
+- **Google sign-in (OAuth 2.0).** The first user to sign in becomes the admin; admins can
+  promote other users to manager or admin.
+- **Leave requests with attachments.** Staff apply for leave and upload supporting documents,
+  which are stored on Cloudinary.
+- **Approval workflow.** Managers and admins approve or reject requests with a comment; staff
+  get email notifications.
+- **Automatic balances.** A scheduled job adds 1.66 days of PTO on the 1st of every month. On
+  1 January, balances above the carry-over cap (5 days by default) are reduced to the cap.
+  Both values can be changed through leave policies.
+- **Configurable leave types and policies** (e.g. PTO, sick, compassionate, maternity).
+- **Team visibility.** Dashboards and a team calendar show who is on leave.
+- **Rwandan public holidays** shown in the app.
+- **Reports.** Admins can view leave reports and export them to CSV.
 
-## Technology Stack
+## Architecture
 
-- **Backend**: Spring Boot (Java 17)
-- **Frontend**: Vue 3 with TailwindCSS
-- **Authentication**: Google OAuth 2.0
-- **Database**: MySQL (separate DBs for each service)
-- **File Storage**: Cloudinary
-- **API Integration**: timeanddate.com for holidays
-- **Deployment**: Docker Compose on AWS EC2
+```mermaid
+graph LR
+    UI[Vue 3 frontend<br/>Nginx :5173] -->|REST + Google ID token| AUTH[auth-service<br/>Spring Boot :8081]
+    UI -->|REST + Google ID token| LEAVE[leave-service<br/>Spring Boot :8082]
+    LEAVE -->|user roles| AUTH
+    AUTH --> ADB[(MySQL<br/>africa_hr_auth)]
+    LEAVE --> LDB[(MySQL<br/>africa_hr_leave)]
+    LEAVE --> CLD[Cloudinary<br/>attachments]
+    LEAVE --> SMTP[Gmail SMTP<br/>notifications]
+```
 
-## Folder Structure
+| Component | Responsibility |
+|---|---|
+| `auth-service` | Google OAuth login, users and roles (staff, manager, admin) |
+| `leave-service` | Leave requests, approvals, balances and accrual, policies, holidays, reports |
+| `leave-management-frontend` | Vue 3 single-page app served by Nginx |
 
-- `auth-service/`: Spring Boot authentication microservice
-- `leave-service/`: Spring Boot leave management microservice
-- `leave-management-frontend/`: Vue.js frontend application
-  - `.env`: Configures backend URLs
-- `docker-compose.yml`: Defines all services (frontend, backend, MySQL DBs)
+Each service owns its own MySQL database. Both services validate Google-issued JWTs as OAuth 2.0
+resource servers, and `leave-service` calls `auth-service` to look up user roles.
 
-## Setup Instructions
+## Quick start
 
-1. **Configure Environment**:
-   - Edit `.env` in `leave-management-frontend/` and replace `localhost` with your EC2 public IP.
+Requirements: [Docker](https://docs.docker.com/get-docker/) with Docker Compose.
 
-2. **Run Application**:
-   ```bash
-   docker-compose up --build
-App will now be accessible from:
-http://localhost:5173
+```bash
+git clone https://github.com/tonnyshm/leave-management-system.git
+cd leave-management-system
 
-## 🔗 Live Access (Development)
+# 1. Backend configuration
+cp .env.example .env
+# edit .env: database passwords, Google OAuth client, Gmail app password, Cloudinary keys
 
-Visit: [http://localhost:5173](http://localhost:5173)
+# 2. Frontend configuration (Vite reads it at build time)
+cp leave-management-frontend/.env.example leave-management-frontend/.env
 
-> ⚠️ The **first signed-in user** via Google will be assigned **ADMIN** role automatically.
+# 3. Build and start everything
+docker compose up --build
+```
 
----
+Then open http://localhost:5173.
 
-## ⚙️ Setup Instructions
+### First run
 
-### 1. Login
+1. Sign in with a first Google account. It becomes the **admin**.
+2. As admin, open the Admin Panel and **create leave types** (e.g. PTO, Sick Leave). Staff
+   can't apply until at least one exists.
+3. Sign in with a second Google account (a **staff** user) and, as admin, **assign it a PTO
+   balance**.
+4. As staff, apply for leave with an attachment. Then, as admin, approve or reject it and check
+   the CSV report.
 
-- Open [http://localhost:5173](http://localhost:5173) in your browser.
-- Log in using **two separate Google accounts**:
-  - First account → **ADMIN**
-  - Second account → **STAFF**
+### Configuration
 
-### 2. Admin Actions (First User)
+All secrets are read from environment variables. Nothing sensitive is committed.
 
-- Open Admin Panel.
-- Assign PTO balance to users by entering their email and balance.
-- Create Leave Types (e.g. PTO, Sick Leave) — required before users can apply.
-- Approve/Reject leave requests with comments.
-- View and download CSV reports.
-- Promote users to **ADMIN** or **MANAGER**.
-- View Public Holidays and Team Leave Calendar.
+| Variable | Used by | Purpose |
+|---|---|---|
+| `AUTH_DB_PASSWORD`, `LEAVE_DB_PASSWORD` | MySQL, both services | Database root passwords |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | auth-service | Google OAuth client ([create one](https://console.cloud.google.com/apis/credentials)); add `http://localhost:5173` as an authorised JavaScript origin |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | leave-service | Gmail address and [app password](https://myaccount.google.com/apppasswords) for notifications |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | leave-service | Attachment storage |
+| `FRONTEND_URL` | both services | Allowed origin for CORS and redirects (default `http://localhost:5173`) |
+| `VITE_AUTH_API_BASE_URL`, `VITE_LEAVE_API_BASE_URL`, `VITE_GOOGLE_CLIENT_ID` | frontend | API locations and Google client ID |
 
-### 3. Staff Actions
+## API overview
 
-- Apply for leave with optional file attachment (uploaded to **Cloudinary**).
-- View approved balances and leave status.
-- Real-time dashboard updates.
+| Service | Base path | Examples |
+|---|---|---|
+| auth-service | `/api/users` | `GET /me`, `GET /{email}/role` |
+| auth-service | `/api/admin/manage` | `PUT /promote`, `GET /list_users` |
+| leave-service | `/api/leaves` | `POST /apply` (multipart), `GET /my-history`, `GET /team-on-leave` |
+| leave-service | `/api/leaves/admin` | `POST /{leaveId}/approve`, `POST /{leaveId}/reject`, `GET /reports/export` |
+| leave-service | `/api/balance` | Leave balances and adjustments |
+| leave-service | `/api/leaves/types`, `/api/public-holidays` | Leave types, Rwandan holidays |
 
----
+## Project structure
 
-## 📅 Cron Job: Monthly Leave Accrual
+```
+.
+├── auth-service/                # Spring Boot: authentication and user roles
+├── leave-service/               # Spring Boot: leave workflow, balances, reports
+├── leave-management-frontend/   # Vue 3 + Tailwind CSS, served by Nginx
+├── docker-compose.yml           # Two MySQL databases, both services and the frontend
+└── .env.example                 # Template for the backend secrets
+```
 
-Implemented using `@Scheduled` in Spring Boot:
+## Notes
 
-- Accrues **1.66 PTO days per month**.
-- Max **5-day carryover** to the next year.
-- Unused carryover discarded after **Jan 31st**.
-
-> ⚠️ Admin can override these policies via Admin Panel — fallback values apply if not set.
-
----
-
-## 📄 Leave Types (Rwandan Labor Law, 2023)
-
-- Personal Time Off (PTO)
-- Sick Leave
-- Compassionate Leave
-- Maternity Leave
-- Additional types defined by **Admin**
-
-> ⚠️ Leave Types must be created by the Admin before they appear for users.
-
----
-
-## 🐳 Docker Compose Services
-
-- `auth-service` – Java Spring Boot
-- `leave-service` – Java Spring Boot
-- `frontend` – Vue.js App
-- `mysql-auth` – MySQL DB for `auth-service`
-- `mysql-leave` – MySQL DB for `leave-service`
-
-Each service is containerized for security and scalability.
-
----
-
-## 🧪 Testing Guidelines
-
-## 10. 🧪 Testing Guidelines
-
-- Ensure you have **Docker** and **Docker Compose** installed.
-- Test login using **two Google accounts**:
-  - The first account becomes **ADMIN**
-  - The second becomes **STAFF**
-- Create a **Leave Type** as Admin.
-- As Admin, **assign leave balance** to the other user.
-- Try submitting a **leave request** with an attached file.
-- Log in as Admin and **verify the request and attachment**.
-- **Test monthly accrual** manually if needed by triggering the cron job.
-- **Export leave data** as a CSV report and open it locally.
-- Test **public holiday rendering** on the dashboard (uses external API).
-
----
-
-## 11. 🤝 Contribution Guidelines
-
-- **Clone the repository** to your local machine.
-- Use **feature branches** for all development work.
-- In both `auth-service` and `leave-service`, run:
-  ```bash
-  mvn clean package -DskipTests
-
-  in both microservices
-
-- Rebuild Docker containers for any backend/frontend changes
-- Use clear commit messages- Submit Pull Requests with testing proof
-
-
- ## 12. ⚠️ Notes & Limitations
-
-- The application may **lag slightly when uploading large files**, depending on network speed and file size.
-- Ensure your **EC2 instance or host machine has at least 2GB of RAM** for smooth performance.
-- Use a correctly configured `.env` file with proper **service URLs and IP addresses** for cross-service communication in Docker.
-- All external integrations must be functional:
-  - **Cloudinary** (for file uploads)
-  - **Google OAuth2** (for authentication)
-  - **TimeAndDate API** (for public holiday display)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+- The schema is created by Hibernate with `ddl-auto=create-drop`, so data is reset whenever a
+  service restarts. Switch to `update` or migrations for anything beyond local development.
+- Public holidays are read from timeanddate.com, so that site must be reachable.
+- Large attachment uploads can be slow, depending on network speed.
