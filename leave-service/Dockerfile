@@ -1,6 +1,14 @@
-# Dockerfile for leave-service
-FROM openjdk:17-jdk-slim
+# Build stage: compile the jar inside the image so no local Maven/JDK is needed
+FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /app
-COPY target/leave-service-*.jar app.jar
+COPY pom.xml .
+RUN mvn -q dependency:go-offline
+COPY src src
+RUN mvn -q -DskipTests package
+
+# Run stage: small JRE-only image
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY --from=build /app/target/leave-service-*.jar app.jar
 EXPOSE 8082
 ENTRYPOINT ["java", "-jar", "app.jar"]

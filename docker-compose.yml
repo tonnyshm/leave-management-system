@@ -10,6 +10,11 @@ services:
       - "3307:3306"
     volumes:
       - auth-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   leave-mysql:
     image: mysql:8
@@ -22,14 +27,19 @@ services:
       - "3308:3306"
     volumes:
       - leave-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   auth-service:
     build:
       context: ./auth-service
-    image: senseit2000/leave-service:latest
     container_name: auth-service
     depends_on:
-      - auth-mysql
+      auth-mysql:
+        condition: service_healthy
     environment:
       DB_HOST: auth-mysql
       DB_NAME: africa_hr_auth
@@ -44,11 +54,12 @@ services:
   leave-service:
     build:
       context: ./leave-service
-    image: senseit2000/auth-service:latest
     container_name: leave-service
     depends_on:
-      - leave-mysql
-      - auth-service
+      leave-mysql:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
     environment:
       DB_HOST: leave-mysql
       DB_NAME: africa_hr_leave
@@ -67,7 +78,6 @@ services:
   frontend:
     build:
       context: ./leave-management-frontend
-    image: senseit2000/leave-management-frontend:latest
     container_name: leave-frontend
     ports:
       - "5173:80"
